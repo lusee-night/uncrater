@@ -1,14 +1,18 @@
-import sys
+import sys, os
 import pickle
 sys.path.append('.')
 sys.path.append('./scripter/')
 sys.path.append('./commander/')
+if 'LUSEEPY_PATH' in os.environ:
+    sys.path.append(os.environ['LUSEEPY_PATH'])
+try:
+    import lusee as lu
+except ImportError:
+    raise ImportError("luseepy not found. Please set LUSEEPY_PATH environment variable.")
+
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
-import os
 
-
-import argparse
 import numpy as np
 from test_base import Test
 from  lusee_script import Scripter
@@ -21,7 +25,7 @@ from scipy.interpolate import interp1d
 class Test_CPTShort(Test):
 
     name = "cpt-short"
-    version = 0.41
+    version = 0.50
     description = """ Comprehensive Performance Test - Short Version."""
     instructions = """ Connect AWG."""
     default_options = {
@@ -424,6 +428,14 @@ class Test_CPTShort(Test):
         else:
             print ("... collecting...")
 
+        # get preamp impedance for voltage calculation
+        jr = lu.JFETReceiver(channel_map='flight')
+        Z_preamp = np.array([jr.Z(_f)[0].diagonal() for _f in self.freqs])
+        center_corr =float(lu.spectrometer_response(0.0))
+        assert(type(center_corr) == float)
+        assert(Z_preamp.shape[1] == 4)
+        assert(Z_preamp.shape[0] == len(self.freqs))
+
         for cc, sp in enumerate(C.spectra):
             g, ch, freq_set, ampl_set, bitslic = self.todo_list[cc]
             if Cterminated is not None:
@@ -521,10 +533,32 @@ class Test_CPTShort(Test):
                 #print (cfreq,sppow[bin-1],sppow[bin],sppow[bin+1])
 
                 power_out[key].append(sppow[bin])
+
+                ######################## OLD CODE
                 ## we have /2 to get from Vpp to amplitude, *1000 to get from mV to V, *1e-4 to account for 40dB attenuation, 
                 ## *(1e9)**2 to get from V^2 to nV^2, /25e3 to get from 25kHz bandwidth to get to nV^2/Hz
                 ## here we also apply the correction factor since the power measure at the bin center will be in effect this number
-                power_in[key].append((ampl_set[ich]/2/1000)**2*(attenuation_fact**2) * self.corr_fact *(1e9)**2 /25e3)
+                #power_in[key].append((ampl_set[ich]/2/1000)**2*(attenuation_fact**2) * self.corr_fact *(1e9)**2 /25e3)
+                #
+                ######################### NEW CODE
+                # 
+                # V at AWG preamp is /2 for (Vpp to amplitude converision) and then *2 for (50Ohm load display)
+                # (i.e. AWG impedance is 50Ohm and when load impedance is set to 50Ohm, the displayed/commanded voltage is doubled)
+                V_awg = ampl_set[ich]/1000*attenuation_fact
+                if cfreq>0:
+                    Zload = Z_preamp[self.freqs.index(cfreq),ich]
+                else:
+                    Zload = np.nan
+                volt_divider = np.abs(Zload/(Zload+50))
+                V_preamp = V_awg * volt_divider
+                ## (1e9) in nV/V conversion, center_corr replaces corr_fact and is the effective inverse BW at the bin center
+                ## We need this 1/2 factor for power
+                ## for illustration that this indeed works, see LN_frequency_response/how_we_calibrate.ipynb
+                power_in[key].append((V_preamp**2 /2 * (1e9)**2 * center_corr))
+
+                #print ((ampl_set[ich]/2/1000)**2*(attenuation_fact**2) * self.corr_fact *(1e9)**2 /25e3, (V_preamp**2 /2 * (1e9)**2 * center_corr))
+
+
                 if ampl_set[ich] == 0:
                     if (ich,g) not in power_zero:
                         power_zero[(ich,g)] = []
