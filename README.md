@@ -41,6 +41,17 @@ Useful options:
  * `-r test_name` will perform the test, analyze and produce a pdf report. The report (together with more data) can be found, by default, in `session_test_name/report.pdf`
  * `-a test_name` will run just the analysis and report producing part (useful, for example, when debugging the actual analysis.)
 
+To simulate a DCB power cycle, use `--dcb-cycle SECONDS` with `-r`, for example:
+```bash
+python test/cli_driver.py -r production -b DCB --dcb-cycle 7200
+```
+This sends `reboot_hard()`, waits 10 seconds, then starts the generated script
+and a 7200-second timer. Data collection continues until the timer expires,
+even if the script finishes early. At the deadline, any remaining script commands
+or host waits (including EOS waits) are abandoned, `time_to_die()` is sent, and
+collection continues for 30 seconds before the usual analysis/report step.
+This simulates the command timing; it does not physically switch power off.
+
 
  ### Developing and debugging the test suite
 

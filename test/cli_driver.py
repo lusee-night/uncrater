@@ -180,6 +180,8 @@ def main():
     parser.add_argument("-d", "--dataview", action="store_true",    help="Send the data to DataView viewe (deprecated)")
     parser.add_argument('-v', '--verbose',  action='store_true',    help='Verbose processing')
     parser.add_argument(  "--skip-report",  action="store_true",    help='Skip creating report.pdf')
+    parser.add_argument("--dcb-cycle", type=int, metavar="SECONDS",
+                        help="Hard reboot, wait 10s, run for SECONDS, send time-to-die, then wait 30s before analysis")
     parser.add_argument('-b', '--backend',  default='DCBEmu',          help='What to command. Possible values: DCBEmu (DCB Emulator), DCB (DCB), coreloop (coreloop running on PC)')
     parser.add_argument('-g', '--awg',      default='None',          help='AWG backend to use. Possible values: None, lab7, ssl')
     parser.add_argument('--operator',       default=default_user(), help='Operator name (for the report)')
@@ -188,6 +190,12 @@ def main():
 
     # ---
     args = parser.parse_args()
+
+    if args.dcb_cycle is not None:
+        if args.dcb_cycle <= 0:
+            parser.error("--dcb-cycle must be a positive number of seconds")
+        if not args.run:
+            parser.error("--dcb-cycle requires --run")
 
     if args.list:
         print("Available tests:")
@@ -257,7 +265,7 @@ def main():
                 yaml.dump(run_data, file)
 
             try:
-                C.run()
+                C.run(dcb_cycle=args.dcb_cycle)
             except KeyboardInterrupt:
                 print("Interrupted.")
 
