@@ -114,17 +114,45 @@ class Commander:
         self.prepare_directory()
         self.backend.reset()
 
-    def run(self):
+    def run(self, dcb_cycle=None):
+        """Run commands, optionally enforcing a timed reboot/run/shutdown cycle."""
+        cycle_phase = None
+        if dcb_cycle is not None:
+            if dcb_cycle <= 0:
+                raise ValueError("dcb_cycle must be positive")
+            if self.s is not None:
+                raise ValueError("dcb_cycle requires script mode")
+            from lusee_script import Scripter
+
+            startup = Scripter()
+            startup.reboot_hard()
+            startup.wait(10)
+            shutdown = Scripter()
+            shutdown.time_to_die()
+            shutdown.wait(30)
+            test_script = self.script
+            self.script = startup.script
+            cycle_phase = "boot"
+            self.clog.logt(f"DCB cycle: reboot, boot wait, {dcb_cycle}s run, shutdown.\n")
+
         self.backend.run()
 
-        stime = int(time.time())
-        script_last = time.time()
+        script_last = time.monotonic()
         # wait for 1 second
         dt = 1.0
         wait_eos = False
         try:
             while True:
-                ctime = time.time()
+                ctime = time.monotonic()
+                # The deadline overrides host waits and missing EOS packets, and
+                # keeps collecting data if the test script finishes early.
+                if cycle_phase == "run" and ctime >= cycle_deadline:
+                    self.clog.logt("DCB cycle deadline reached; sending time-to-die.\n")
+                    self.script = shutdown.script
+                    cycle_phase = "shutdown"
+                    wait_eos = False
+                    dt = 0
+                    script_last = ctime - 1
                 have_cmd = False
                 if self.s is not None:
                     ready_to_read, _, _ = select.select([self.s], [], [], 0)
@@ -186,7 +214,14 @@ class Commander:
                     self.backend.drop_eos_flag()
                     wait_eos = False
                 if (len(self.script) == 0) and (ctime - script_last > dt) and (not wait_eos) :
-                    break
+                    if cycle_phase == "boot":
+                        self.script = test_script
+                        cycle_phase = "run"
+                        cycle_deadline = ctime + dcb_cycle
+                        dt = 0
+                        self.clog.logt(f"Boot wait complete; starting {dcb_cycle}s script window.\n")
+                    elif cycle_phase != "run":
+                        break
 
         except KeyboardInterrupt:
             print("Interrupted.")
