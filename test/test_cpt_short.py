@@ -1,5 +1,6 @@
 import sys, os
 import pickle
+import warnings
 sys.path.append('.')
 sys.path.append('./scripter/')
 sys.path.append('./commander/')
@@ -8,7 +9,12 @@ if 'LUSEEPY_PATH' in os.environ:
 try:
     import lusee as lu
 except ImportError:
-    raise ImportError("luseepy not found. Please set LUSEEPY_PATH environment variable.")
+    lu = None
+    warnings.warn(
+        "luseepy is unavailable; CPT analysis requires it. "
+        "Set LUSEEPY_PATH to enable CPT analysis.",
+        RuntimeWarning,
+    )
 
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
@@ -277,6 +283,8 @@ class Test_CPTShort(Test):
         """ Analyzes the results of the test.
             Returns true if test has passed.
         """
+        if lu is None:
+            raise ImportError("CPT analysis requires luseepy. Please set LUSEEPY_PATH.")
         self.results = {}
         passed = True
 

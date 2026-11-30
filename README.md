@@ -52,6 +52,11 @@ or host waits (including EOS waits) are abandoned, `time_to_die()` is sent, and
 collection continues for 30 seconds before the usual analysis/report step.
 This simulates the command timing; it does not physically switch power off.
 
+Run `bash repeat_production.sh` to repeat two-hour production cycles with
+`fullzoom=1`. Each run uses a fresh local-time folder such as
+`session_prod_normal_261130_0525`; a numeric suffix avoids reusing existing
+folders. The helper stops on Ctrl+C or if a run fails.
+
 
  ### Developing and debugging the test suite
 
