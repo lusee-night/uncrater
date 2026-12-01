@@ -25,17 +25,19 @@ class Test_CalibratorZoom(Test):
     description = """ Runs the WV calibrator EM """
     instructions = """ Connect the VW calibrator.  """
     default_options = {
-        "mode": "manual",
+        "mode": "sweep",
         "slow": False,
         "freq_start": 5.0375,
         "freq_end": 5.0625,
         "freq_step": 0.000,
         "zoom_navg": 6,
         "pfb_bin": 202,
-        "ampl": 1.0,
+        "ampl": 1000.0,
+        "bitslice": 24,
+        "notch": 0
     }  ## dictinary of options for the test
     options_help = {
-        "mode": "manual",
+        "mode": "Test mode: sweep (default, sweep frequency), noawg (AWG disabled)",
         "slow": "Run the test in slow mode for SSL",
         "freq_start": "First AWG tone frequency [MHz] of the sweep (also the single-tone freq when freq_step<=0)",
         "freq_end": "Last AWG tone frequency [MHz] of the sweep (inclusive)",
@@ -43,6 +45,8 @@ class Test_CalibratorZoom(Test):
         "zoom_navg": "Zoom averaging setting (cal_set_zoom_navg); tune so one main spectrum yields one zoom packet",
         "pfb_bin": "PFB bin index the zoom is centred on (cal_set_pfb_bin)",
         "ampl": "AWG tone amplitude [mVPP]",
+        "bitslice": "Bitslice setting for the driven channel",
+        "notch": "Notch filter setting",
     }  ## dictionary of help for the options
 
     def sweep_frequencies(self):
@@ -64,6 +68,10 @@ class Test_CalibratorZoom(Test):
     def generate_script(self):
         """ Generates a script for the test """
 
+        mode = self.mode.lower()
+        if mode not in ("sweep", "noawg"):
+            raise ValueError(f"Invalid mode {self.mode!r}; must be 'sweep' or 'noawg'")
+
         S = Scripter()
 
         S.wait(1)
@@ -74,11 +82,22 @@ class Test_CalibratorZoom(Test):
             S.set_dispatch_delay(120)
 
         # S.enable_heartbeat(False)
-        S.set_Navg(14, 4)
+        if mode == 'sweep':
+            S.set_Navg(14, 4)
+        else:
+            S.set_Navg(14, 6)
+        if self.notch>0:
+            S.set_notch(self.notch)
+
 
         # Set up the zoom channels based on where AWG is connected     
-        S.cal_set_zoom_diff(self.slow, False)
-        S.cal_set_zoom_ch(2,1,0,0)
+        if mode == 'sweep':
+            S.cal_set_zoom_diff(False, False)
+            S.cal_set_zoom_ch(2,1,0,0)
+        else:
+            ## AWG connected to channel 2 so we want to avoid it
+            S.cal_set_zoom_diff(False, False)
+            S.cal_set_zoom_ch(3,1,0,0)
 
         ### Main spectral engine
 
@@ -88,7 +107,7 @@ class Test_CalibratorZoom(Test):
 
         S.set_bitslice(0, 10)
         for i in range(4):
-            S.set_bitslice(i, 24 if i==2 else 19)
+            S.set_bitslice(i, self.bitslice if (i==2 or mode=='noawg') else 19)
 
         S.cal_set_pfb_bin(self.pfb_bin)
         S.cal_set_zoom_navg(self.zoom_navg)
@@ -96,8 +115,8 @@ class Test_CalibratorZoom(Test):
 
         ch = 1
 
-        sweep = self.sweep_frequencies()
-        if sweep:
+        if mode=='sweep':
+            sweep = self.sweep_frequencies()
             # Sweep mode: stop/restart the spectrometer at every step so each
             # step produces exactly one main spectrum (and one zoom packet).
             for freq in sweep:
@@ -112,10 +131,10 @@ class Test_CalibratorZoom(Test):
                 S.request_eos()
                 S.wait_eos()
         else:
-            # Single-tone mode (legacy behaviour).
-            S.awg_tone(ch, self.freq_start, self.ampl)
+            # AWG off
+            S.awg_tone(ch, 80.0, 0) 
             S.start()
-            S.cdi_wait_seconds(60)
+            S.cdi_wait_spectra(2)
             S.stop()
 
         S.request_eos()
