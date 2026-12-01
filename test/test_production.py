@@ -16,10 +16,23 @@ import uncrater as uc
 from collections import defaultdict
 
 
+# spectra_format option name -> pystruct output format constant name
+# Only formats encoded by coreloop's dispatch_data (spectra_out.c) and decoded
+# by Packet_Spectrum are enabled; the rest fall through to cdi_not_implemented.
+SPECTRA_FORMATS = {
+    '32bit': 'OUTPUT_32BIT',
+    # '16bit_updates': 'OUTPUT_16BIT_UPDATES',      # not implemented in coreloop
+    # '16bit_float1': 'OUTPUT_16BIT_FLOAT1',        # not implemented in coreloop
+    '16bit': 'OUTPUT_16BIT_10_PLUS_6',
+    '20bit': 'OUTPUT_16BIT_4_TO_5',
+    # '16bit_shared_lz': 'OUTPUT_16BIT_SHARED_LZ',  # not implemented in coreloop
+}
+
+
 class Test_Production(Test):
 
     name = "production"
-    version = 0.2
+    version = 0.21
     description = """ Script to be run during production science mode"""
     instructions = """ """
     default_options = {
@@ -29,6 +42,8 @@ class Test_Production(Test):
         'calweight_slot': 0,
         'Nnotch': 4,
         'fullzoom': False,
+        'spectra_format': '20bit',
+        'tr_avg_shift': 6,
     } ## dictinary of options for the test
     options_help = {
         'mode' : "Operating mode: normal, calibrator, grimm",
@@ -36,13 +51,19 @@ class Test_Production(Test):
         "store_flash": "Whether to store the script in flash for automatic recovery",
         "calweight_slot": "Calibrator weight slot to use in calibrator mode",
         "Nnotch": "Notch filter setting",
-        "fullzoom": "Whether to run zoom over full spectral range"
+        "fullzoom": "Whether to run zoom over full spectral range",
+        "spectra_format": "Spectra output format: " + ", ".join(SPECTRA_FORMATS),
+        "tr_avg_shift": "Time-resolved (normal mode only): average 2^N adjacent frequency bins, 0-11 (6 -> 64 bins -> 32 TR bins over 0-2048)",
     } ## dictionary of help for the options
 
 
     def generate_script(self):
 
         assert self.mode in ['normal','calibrator','grimm'], "Invalid mode"
+        assert self.spectra_format in SPECTRA_FORMATS, \
+            f"Invalid spectra_format {self.spectra_format!r}; must be one of {list(SPECTRA_FORMATS)}"
+        assert 0 <= int(self.tr_avg_shift) <= 11, \
+            f"Invalid tr_avg_shift {self.tr_avg_shift!r}; must be 0-11"
         
         S = Scripter()
         S.reset()
@@ -64,11 +85,11 @@ class Test_Production(Test):
             S.enable_grimm_tales()
         elif self.mode == 'normal':
             S.set_tr_start_stop(0,2048)
-            S.set_tr_avg_shift(6)
+            S.set_tr_avg_shift(int(self.tr_avg_shift))
 
 
         S.set_avg_mode('40bit')        
-        S.set_spectra_format(ps.OUTPUT_16BIT_4_TO_5)                        
+        S.set_spectra_format(getattr(ps, SPECTRA_FORMATS[self.spectra_format]))                        
         S.set_bitslice_auto(12)
         S.set_ana_gain('AAAA')
         

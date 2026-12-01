@@ -17,6 +17,6 @@ while true; do
     done
 
     echo "Starting production cycle in $workdir"
-    python test/cli_driver.py -r production -o fullzoom=1 \
+    python test/cli_driver.py -r production -o fullzoom=1,tr_avg_shift=5,spectra_format=32bit \
         -w "$workdir" --dcb-cycle 7200
 done

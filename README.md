@@ -53,9 +53,16 @@ collection continues for 30 seconds before the usual analysis/report step.
 This simulates the command timing; it does not physically switch power off.
 
 Run `bash repeat_production.sh` to repeat two-hour production cycles with
-`fullzoom=1`. Each run uses a fresh local-time folder such as
+`fullzoom=1,tr_avg_shift=5,spectra_format=32bit`. Each run uses a fresh local-time folder such as
 `session_prod_normal_261130_0525`; a numeric suffix avoids reusing existing
 folders. The helper stops on Ctrl+C or if a run fails.
+
+The `production` test (v0.21) also takes these options (see `-i production`):
+ * `spectra_format` — spectra output encoding: `32bit`, `16bit` (10+6 float),
+   or `20bit` (4-into-5 packing, default). Only formats that coreloop actually
+   encodes are offered.
+ * `tr_avg_shift` — time-resolved spectra (normal mode only) average 2^N
+   adjacent frequency bins; 0–11, default 6 (64 bins → 32 TR bins over 0–2048).
 
 
  ### Developing and debugging the test suite
